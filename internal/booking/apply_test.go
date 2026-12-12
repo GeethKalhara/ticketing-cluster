@@ -6,6 +6,43 @@ func hold(req, customer, show string, seats []string, at int64) Command {
 	return Command{RequestID: req, Type: CmdHold, ShowID: show, SeatIDs: seats, CustomerID: customer, LeaderTime: at}
 }
 
+//one millisecond before the HoldTTLL
+func TestHoldJustBeforeExpiryIsRefused(t *testing.T) {
+	s := newTestState()
+	s.Apply(1, hold("r1", "alice", "S1", []string{"A1"}, 0))
+	res := s.Apply(2, hold("r2", "bob", "S1", []string{"A1"}, HoldTTLL-1))
+	if res.Code != SeatTaken {
+		t.Fatalf("got %s, want SEAT_TAKEN (hold still active)", res.Code)
+	}
+}
+
+//At the exact end of the hold (30,000)
+func TestHoldAtExpiryIsAllowed(t *testing.T) {
+	s := newTestState()
+	s.Apply(1, hold("r1", "alice", "S1", []string{"A1"}, 0))
+	res := s.Apply(2, hold("r2", "bob", "S1", []string{"A1"}, HoldTTLL))
+	if res.Code != OK {
+		t.Fatalf("got %s, want OK (hold is over at HoldUntil)", res.Code)
+	}
+	if got := s.Seats["S1/A1"].HeldBy; got != "bob" {
+		t.Fatalf("seat is held by %q, want bob", got)
+	}
+}
+
+//already hold ticket.not allowed to hold to another customer
+func TestHoldTakenSeat(t *testing.T) {
+	s := newTestState()
+	s.Apply(1, hold("r1", "alice", "S1", []string{"A1"}, 0))
+	res := s.Apply(2, hold("r2", "bob", "S1", []string{"A1"}, 5000))
+	if res.Code != SeatTaken {
+		t.Fatalf("got %s, want SEAT_TAKEN", res.Code)
+	}
+	if got := s.Seats["S1/A1"].HeldBy; got != "alice" {
+		t.Fatalf("seat is held by %q, want alice", got)
+	}
+}
+
+//a free seat can be hold
 func TestHoldAvailableSeat(t *testing.T) {
 	s := newTestState()
 	res := s.Apply(1, hold("r1", "alice", "S1", []string{"A1"}, 1000))
