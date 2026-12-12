@@ -15,9 +15,11 @@ func TestPrintState(t *testing.T) {
 		fmt.Printf("%s -> theater %s, movie %s\n", show.ID, show.TheaterID, show.MovieID)
 	}
 
-	fmt.Printf("%+v\n", *s.Shows["S1"])
+	if err := s.PrintShow("S3"); err != nil {
+		t.Fatal(err)
+	}
 
-	if seat, ok := s.Seats["S1/A1"]; ok {
+	if seat, ok := s.Seats["S2/A5"]; ok {
 		fmt.Printf("%+v\n", *seat)
 	} else {
 		fmt.Println("S1/A1 not found")

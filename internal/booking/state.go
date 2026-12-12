@@ -38,9 +38,35 @@ func NewState(theaters, movies []string, rows, cols int) *State {
 				Cols:      cols}
 
 			s.ShowOrder = append(s.ShowOrder, id)
+
+			for row := 0; row < rows; row++ {
+				for col := 0; col < cols; col++ {
+					seatID := SeatName(row, col)
+					s.Seats[seatKey(id, seatID)] = &Seat{
+						ShowID: id,
+						SeatID: seatID,
+						Status: Available,
+					}
+				}
+			}
 		}
 
 	}
 
 	return s
+}
+
+// PrintShow prints the movie, theater, and total seat capacity for a show.
+func (s *State) PrintShow(showID string) error {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	show, ok := s.Shows[showID]
+	if !ok {
+		return fmt.Errorf("show %q not found", showID)
+	}
+
+	_, err := fmt.Printf("%s -> movie %s, theater %s, total seats %d\n",
+		show.ID, show.MovieID, show.TheaterID, show.Rows*show.Cols)
+	return err
 }
