@@ -4,7 +4,7 @@ import "fmt"
 
 const (
 	HoldTTLL        = 30000
-	maxSeatsPerHold = 4
+	maxSeatsPerHold = 5
 )
 
 type SeatStatus string

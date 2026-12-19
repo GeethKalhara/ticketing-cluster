@@ -12,6 +12,13 @@ func (s *State) Apply(index int64, cmd Command) Result {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if cmd.RequestID == "" {
+		return Result{Code: BadRequest}
+	}
+	if len(cmd.SeatIDs) == 0 || len(cmd.SeatIDs) > maxSeatsPerHold {
+		return Result{Code: TooManySeats}
+	}
+
 	if _, ok := s.Shows[cmd.ShowID]; !ok {
 		return Result{Code: NoSuchShow}
 	}
