@@ -82,3 +82,28 @@ func TestHoldUnknownSeat(t *testing.T) {
 		t.Fatalf("got %s, want NO_SUCH_SEAT", res.Code)
 	}
 }
+
+func TestHoldEmptyRequestID(t *testing.T) {
+	s := newTestState()
+	res := s.Apply(1, hold("", "alice", "S1", []string{"A1"}, 0))
+	if res.Code != BadRequest {
+		t.Fatalf("got %s, want BAD_REQUEST", res.Code)
+	}
+}
+
+func TestHoldZeroSeats(t *testing.T) {
+	s := newTestState()
+	res := s.Apply(1, hold("", "alice", "S1", []string{}, 0))
+	if res.Code != TooManySeats {
+		t.Fatalf("got %s, want Zero Seats", res.Code)
+	}
+}
+
+func TestHoldTooManySeats(t *testing.T) {
+	s := newTestState()
+	seats := []string{"A1,A2,A3,A4,A5,A6,A7"}
+	res := s.Apply(1, hold("", "alice", "S1", seats, 0))
+	if res.Code != TooManySeats {
+		t.Fatalf("got %s, want TOO MANY SEATS", res.Code)
+	}
+}
