@@ -6,6 +6,43 @@ func hold(req, customer, show string, seats []string, at int64) Command {
 	return Command{RequestID: req, Type: CmdHold, ShowID: show, SeatIDs: seats, CustomerID: customer, LeaderTime: at}
 }
 
+// one millisecond before the HoldTTLL
+func TestHoldJustBeforeExpiryIsRefused(t *testing.T) {
+	s := newTestState()
+	s.Apply(1, hold("r1", "alice", "S1", []string{"A1"}, 0))
+	res := s.Apply(2, hold("r2", "bob", "S1", []string{"A1"}, HoldTTLL-1))
+	if res.Code != SeatTaken {
+		t.Fatalf("got %s, want SEAT_TAKEN (hold still active)", res.Code)
+	}
+}
+
+// At the exact end of the hold (30,000)
+func TestHoldAtExpiryIsAllowed(t *testing.T) {
+	s := newTestState()
+	s.Apply(1, hold("r1", "alice", "S1", []string{"A1"}, 0))
+	res := s.Apply(2, hold("r2", "bob", "S1", []string{"A1"}, HoldTTLL))
+	if res.Code != OK {
+		t.Fatalf("got %s, want OK (hold is over at HoldUntil)", res.Code)
+	}
+	if got := s.Seats["S1/A1"].HeldBy; got != "bob" {
+		t.Fatalf("seat is held by %q, want bob", got)
+	}
+}
+
+// already hold ticket.not allowed to hold to another customer
+func TestHoldTakenSeat(t *testing.T) {
+	s := newTestState()
+	s.Apply(1, hold("r1", "alice", "S1", []string{"A1"}, 0))
+	res := s.Apply(2, hold("r2", "bob", "S1", []string{"A1"}, 5000))
+	if res.Code != SeatTaken {
+		t.Fatalf("got %s, want SEAT_TAKEN", res.Code)
+	}
+	if got := s.Seats["S1/A1"].HeldBy; got != "alice" {
+		t.Fatalf("seat is held by %q, want alice", got)
+	}
+}
+
+// a free seat can be hold
 func TestHoldAvailableSeat(t *testing.T) {
 	s := newTestState()
 	res := s.Apply(1, hold("r1", "alice", "S1", []string{"A1"}, 1000))
@@ -15,5 +52,58 @@ func TestHoldAvailableSeat(t *testing.T) {
 	seat := s.Seats["S1/A1"]
 	if seat.Status != Held || seat.HeldBy != "alice" || seat.HoldUntil != 1000+HoldTTLL {
 		t.Fatalf("unexpected seat: %+v", *seat)
+	}
+}
+
+func TestHoldIsAllorNothing(t *testing.T) {
+	s := newTestState()
+	s.Apply(1, hold("r1", "alice", "S1", []string{"A2"}, 0))
+
+	res := s.Apply(2, hold("r2", "bob", "S1", []string{"A1", "A2", "A3"}, 1000))
+
+	if res.Code != SeatTaken {
+		t.Fatalf("got %s, want SEAT_TAKEN", res.Code)
+	}
+
+}
+
+func TestHoldUnknownShow(t *testing.T) {
+	s := newTestState()
+	res := s.Apply(1, hold("r1", "alice", "S9", []string{"Z99"}, 0))
+	if res.Code != NoSuchShow {
+		t.Fatalf("got %s, want NO_SUCH_SHOW", res.Code)
+	}
+}
+
+func TestHoldUnknownSeat(t *testing.T) {
+	s := newTestState()
+	res := s.Apply(1, hold("r1", "alice", "S1", []string{"Z99"}, 0))
+	if res.Code != NoSuchSeat {
+		t.Fatalf("got %s, want NO_SUCH_SEAT", res.Code)
+	}
+}
+
+func TestHoldEmptyRequestID(t *testing.T) {
+	s := newTestState()
+	res := s.Apply(1, hold("", "alice", "S1", []string{"A1"}, 0))
+	if res.Code != BadRequest {
+		t.Fatalf("got %s, want BAD_REQUEST", res.Code)
+	}
+}
+
+func TestHoldZeroSeats(t *testing.T) {
+	s := newTestState()
+	res := s.Apply(1, hold("", "alice", "S1", []string{}, 0))
+	if res.Code != TooManySeats {
+		t.Fatalf("got %s, want Zero Seats", res.Code)
+	}
+}
+
+func TestHoldTooManySeats(t *testing.T) {
+	s := newTestState()
+	seats := []string{"A1,A2,A3,A4,A5,A6,A7"}
+	res := s.Apply(1, hold("", "alice", "S1", seats, 0))
+	if res.Code != TooManySeats {
+		t.Fatalf("got %s, want TOO MANY SEATS", res.Code)
 	}
 }
