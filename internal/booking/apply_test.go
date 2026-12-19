@@ -107,3 +107,24 @@ func TestHoldTooManySeats(t *testing.T) {
 		t.Fatalf("got %s, want TOO MANY SEATS", res.Code)
 	}
 }
+
+func TestRetryWhileHoldActive(t *testing.T) {
+	s := newTestState()
+	s.Apply(1, hold("r1", "alice", "S1", []string{"A1"}, 0))
+	res := s.Apply(2, hold("r1", "alice", "S1", []string{"A1"}, 5000))
+	if res.Code != OK {
+		t.Fatalf("got %s, want OK (same request retried)", res.Code)
+	}
+	if got := s.Seats["S1/A1"].HoldUntil; got != HoldTTLL {
+		t.Fatalf("HoldUntil is %d, want %d (must not be extended)", got, HoldTTLL)
+	}
+}
+
+func TestOldDuplicateDoesNotReholdSeat(t *testing.T) {
+	s := newTestState()
+	s.Apply(1, hold("r1", "alice", "S1", []string{"A1"}, 0))
+	s.Apply(2, hold("r1", "alice", "S1", []string{"A1"}, 70000))
+	if got := effective(s.Seats["S1/A1"], 70000); got != Available {
+		t.Fatalf("A1 is %s at 70000, want AVAILABLE (no ghost hold)", got)
+	}
+}
