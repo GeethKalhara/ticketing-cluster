@@ -10,6 +10,10 @@ func confirm(req, customer, show string, seats []string, at int64) Command {
 	return Command{RequestID: req, Type: CmdConfirm, ShowID: show, SeatIDs: seats, CustomerID: customer, LeaderTime: at}
 }
 
+func release(req, customer, show string, seats []string, at int64) Command {
+	return Command{RequestID: req, Type: CmdRelease, ShowID: show, SeatIDs: seats, CustomerID: customer, LeaderTime: at}
+}
+
 // one millisecond before the HoldTTLL
 func TestHoldJustBeforeExpiryIsRefused(t *testing.T) {
 	s := newTestState()
@@ -185,5 +189,41 @@ func TestConfirmIsAllOrNothing(t *testing.T) {
 	}
 	if got := s.Seats["S1/A1"].Status; got != Held {
 		t.Fatalf("A1 is %s, want HELD (nothing must change)", got)
+	}
+}
+
+func TestReleaseFreesSeat(t *testing.T) {
+	s := newTestState()
+	s.Apply(1, hold("r1", "alice", "S1", []string{"A1"}, 0))
+	res := s.Apply(2, release("r2", "alice", "S1", []string{"A1"}, 5000))
+	if res.Code != OK {
+		t.Fatalf("got %s, want OK", res.Code)
+	}
+	// Bob can now hold A1 right away, at time 6000 (long before 30000)
+	res = s.Apply(3, hold("r3", "bob", "S1", []string{"A1"}, 6000))
+	if res.Code != OK {
+		t.Fatalf("bob got %s, want OK", res.Code)
+	}
+}
+
+func TestReleaseByWrongCustomer(t *testing.T) {
+	s := newTestState()
+	s.Apply(1, hold("r1", "alice", "S1", []string{"A1"}, 0))
+	res := s.Apply(2, release("r2", "bob", "S1", []string{"A1"}, 5000))
+	if res.Code != NotHolder {
+		t.Fatalf("got %s, want NOT_HOLDER", res.Code)
+	}
+}
+
+func TestReleaseBookedSeatIsRefused(t *testing.T) {
+	s := newTestState()
+	s.Apply(1, hold("r1", "alice", "S1", []string{"A1"}, 0))
+	s.Apply(2, confirm("r2", "alice", "S1", []string{"A1"}, 5000))
+	res := s.Apply(3, release("r3", "alice", "S1", []string{"A1"}, 6000))
+	if res.Code != HoldExpired {
+		t.Fatalf("got %s, want HOLD_EXPIRED", res.Code)
+	}
+	if got := s.Seats["S1/A1"].Status; got != Booked {
+		t.Fatalf("A1 is %s, want BOOKED (a sold seat must stay sold)", got)
 	}
 }

@@ -32,6 +32,8 @@ func (s *State) Apply(index uint64, cmd Command) Result {
 		res = s.applyHold(cmd)
 	case CmdConfirm:
 		res = s.applyConfirm(index, cmd)
+	case CmdRelease:
+		res = s.applyRelease(cmd)
 	default:
 		res = Result{Code: BadRequest}
 	}
@@ -102,4 +104,37 @@ func (s *State) applyConfirm(index uint64, cmd Command) Result {
 	}
 
 	return Result{Code: OK, BookingID: bookingId}
+}
+
+func (s *State) applyRelease(cmd Command) Result {
+	if len(cmd.SeatIDs) == 0 || len(cmd.SeatIDs) > maxSeatsPerHold {
+		return Result{Code: TooManySeats}
+	}
+	if _, ok := s.Shows[cmd.ShowID]; !ok {
+		return Result{Code: NoSuchShow}
+	}
+
+	// Validate every seat before changing any of them.
+	for _, id := range cmd.SeatIDs {
+		seat, ok := s.Seats[seatKey(cmd.ShowID, id)]
+		if !ok {
+			return Result{Code: NoSuchSeat}
+		}
+		if effective(seat, cmd.LeaderTime) != Held {
+			return Result{Code: HoldExpired}
+		}
+		if seat.HeldBy != cmd.CustomerID {
+			return Result{Code: NotHolder}
+		}
+	}
+
+	for _, id := range cmd.SeatIDs {
+		seat := s.Seats[seatKey(cmd.ShowID, id)]
+		seat.Status = Available
+		seat.HeldBy = ""
+		seat.HoldUntil = 0
+		seat.BookingID = ""
+	}
+
+	return Result{Code: OK}
 }
